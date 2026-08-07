@@ -46,7 +46,7 @@ function App() {
       );
       setAnswerStatuses(next);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [questionCount]);
 
   if (questionCount === 0) {
