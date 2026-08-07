@@ -5,9 +5,17 @@ import { Timer } from "./components/Timer";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import "./App.css";
 
+type AnswerStatus = {
+  answered: boolean;
+  correct: boolean;
+  selectedIndex: number | null;
+};
+
 const TIME_PER_QUESTION = 60;
 
 function App() {
+  const questionCount = questions.length;
+
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
   const [skippedQuestions, setSkippedQuestions] = useState(0);
@@ -15,14 +23,31 @@ function App() {
 
   // Persisted score across reloads
   const [score, setScore] = useLocalStorage<number>("quiz-score", 0);
+  // Persisted per-question answer statuses
+  const [answerStatuses, setAnswerStatuses] = useLocalStorage<AnswerStatus[]>(
+    "quiz-answers",
+    Array.from({ length: questionCount }, () => ({ answered: false, correct: false, selectedIndex: null }))
+  );
 
-  const questionCount = questions.length;
   const questionNumber = currentQuestionIndex + 1;
   const currentQuestion = questions[currentQuestionIndex];
 
+  // When moving to another question, restore selection if already answered
   useEffect(() => {
-    setSelectedOptionIndex(null);
-  }, [currentQuestionIndex]);
+    const status = answerStatuses[currentQuestionIndex];
+    setSelectedOptionIndex(status ? status.selectedIndex : null);
+  }, [currentQuestionIndex, answerStatuses]);
+
+  // Keep the stored answerStatuses in sync with number of questions
+  useEffect(() => {
+    if (answerStatuses.length !== questionCount) {
+      const next = Array.from({ length: questionCount }, (_, idx) =>
+        answerStatuses[idx] ? answerStatuses[idx] : { answered: false, correct: false, selectedIndex: null }
+      );
+      setAnswerStatuses(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionCount]);
 
   if (questionCount === 0) {
     return (
@@ -65,12 +90,27 @@ function App() {
   };
 
   const handleOptionSelect = (optionIndex: number) => {
+    const already = answerStatuses[currentQuestionIndex];
+    if (already && already.answered) {
+      // Prevent re-answering the same question (avoid double-scoring)
+      setSelectedOptionIndex(already.selectedIndex);
+      return;
+    }
+
     setSelectedOptionIndex(optionIndex);
 
-    // Update persisted score for correct answers
     const isCorrect = optionIndex === currentQuestion.correctAnswer;
-    if (isCorrect) {
-      setScore((s) => s + 1);
+
+    // Persist answer status
+    setAnswerStatuses((prev) => {
+      const next = prev.slice();
+      next[currentQuestionIndex] = { answered: true, correct: isCorrect, selectedIndex: optionIndex };
+      return next;
+    });
+
+    // Update persisted score only if this question hasn't been answered yet
+    if (!already || !already.answered) {
+      if (isCorrect) setScore((s) => s + 1);
     }
 
     window.setTimeout(goToNextQuestion, 400);
@@ -78,7 +118,17 @@ function App() {
 
   const handleTimeout = () => {
     setSkippedQuestions((count) => count + 1);
+    // mark as answered (but incorrect) so that navigation shows it as attempted
+    setAnswerStatuses((prev) => {
+      const next = prev.slice();
+      next[currentQuestionIndex] = { answered: true, correct: false, selectedIndex: null };
+      return next;
+    });
     goToNextQuestion();
+  };
+
+  const clearAllStatuses = () => {
+    setAnswerStatuses(Array.from({ length: questionCount }, () => ({ answered: false, correct: false, selectedIndex: null })));
   };
 
   const restartQuizKeepScore = () => {
@@ -86,6 +136,7 @@ function App() {
     setQuizFinished(false);
     setSelectedOptionIndex(null);
     setSkippedQuestions(0);
+    clearAllStatuses();
   };
 
   const restartQuizResetScore = () => {

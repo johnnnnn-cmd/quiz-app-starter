@@ -180,3 +180,20 @@
   border-color: #4f46e5;
 }
 
+.nav-step--correct {
+  background: #10b981; /* emerald-500 */
+  color: #fff;
+  border-color: #10b981;
+}
+
+.nav-step--incorrect {
+  background: #ef4444; /* red-500 */
+  color: #fff;
+  border-color: #ef4444;
+}
+
+.nav-step--answered {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
